@@ -184,9 +184,9 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script>
-const SUPABASE_URL = "https://rvdhaylilyfclxbkpwud.supabase.co";
-const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ2ZGhheWxpbHlmY2x4Ymtwd3VkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkyMTk0MDEsImV4cCI6MjEwNDc5NTQwMX0.adDwLJNuYyOVd-z-qJaThwl0D0_7Sb0wsPvt8MhEU94";
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const SUPABASE_URL = "https://fpjaupjwikaaxehcqprk.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_b_EiVWdAwTJDk-IGufOEBw_AzUMObDT";
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { db: { schema: 'simam' } });
 
 const STATUS_LABELS = {
   new: ['جديد', 'b-new'], assigned: ['مُسند', 'b-new'], in_progress: ['قيد التنفيذ', 'b-progress'],
@@ -214,6 +214,7 @@ async function init() {
   if (!session) { window.location.href = '/'; return; }
   CURRENT_USER = session.user;
 
+  await sb.rpc('ensure_profile');
   const { data: profile, error } = await sb.from('profiles').select('*').eq('id', CURRENT_USER.id).single();
   if (error || !profile) { app.innerHTML = `<div class="msg err">تعذر تحميل بيانات حسابك. تواصل مع الإدارة.</div>`; return; }
   CURRENT_PROFILE = profile;
@@ -565,7 +566,7 @@ async function attachmentsHtml(requestId, allowDelete) {
   const { data: atts } = await sb.from('request_attachments').select('*').eq('request_id', requestId);
   if (!atts || atts.length === 0) return '';
   const links = await Promise.all(atts.map(async a => {
-    const { data } = await sb.storage.from('client-uploads').createSignedUrl(a.file_path, 3600);
+    const { data } = await sb.storage.from('simam-client-uploads').createSignedUrl(a.file_path, 3600);
     const delBtn = allowDelete ? ` <button data-del-attach="${a.id}" data-del-path="${a.file_path}" title="حذف المرفق" style="border:none;background:none;color:#b91c1c;cursor:pointer;font-size:.85rem;">✕</button>` : '';
     return `<span style="display:inline-flex;align-items:center;gap:2px;"><a class="attach-link" href="${data?.signedUrl || '#'}" target="_blank">📎 ${a.file_name}</a>${delBtn}</span>`;
   }));
@@ -574,7 +575,7 @@ async function attachmentsHtml(requestId, allowDelete) {
 
 async function deleteAttachment(attachId, filePath) {
   if (!confirm('تأكيد حذف هذا المرفق نهائياً؟')) return;
-  await sb.storage.from('client-uploads').remove([filePath]);
+  await sb.storage.from('simam-client-uploads').remove([filePath]);
   await sb.from('request_attachments').delete().eq('id', attachId);
 }
 
@@ -595,13 +596,13 @@ function timestampsHtml(r) {
 
 async function finalFileHtml(r) {
   if (!r.final_file_path) return '';
-  const { data } = await sb.storage.from('final-documents').createSignedUrl(r.final_file_path, 3600);
+  const { data } = await sb.storage.from('simam-final-documents').createSignedUrl(r.final_file_path, 3600);
   return `<div class="msg ok" style="margin-top:.6rem">📄 <a href="${data?.signedUrl || '#'}" target="_blank" style="color:inherit;text-decoration:underline">تحميل الملف النهائي المعتمد</a></div>`;
 }
 
 async function draftFileLinkHtml(draft) {
   if (!draft.file_path) return `<div class="msg ok">📝 حُدد كمنفَّذ بدون ملف مرفق</div>`;
-  const { data } = await sb.storage.from('drafts').createSignedUrl(draft.file_path, 3600);
+  const { data } = await sb.storage.from('simam-drafts').createSignedUrl(draft.file_path, 3600);
   return data?.signedUrl
     ? `<a href="${data.signedUrl}" target="_blank" class="btn btn-g btn-sm" style="display:inline-block">📎 عرض / تحميل ملف المسودة ←</a>`
     : `<div class="msg err">تعذر تحميل رابط الملف</div>`;
@@ -948,7 +949,7 @@ async function renderClientPayments() {
 
   el.querySelectorAll('[data-view-receipt]').forEach(a => a.addEventListener('click', async (e) => {
     e.preventDefault();
-    const { data } = await sb.storage.from('client-uploads').createSignedUrl(a.dataset.path, 3600);
+    const { data } = await sb.storage.from('simam-client-uploads').createSignedUrl(a.dataset.path, 3600);
     if (data?.signedUrl) window.open(data.signedUrl, '_blank');
   }));
 
@@ -960,7 +961,7 @@ async function renderClientPayments() {
 
     const file = fileInput.files[0];
     const path = `${CURRENT_USER.id}/receipts/${id}_${Date.now()}_${file.name}`;
-    const { error: upErr } = await sb.storage.from('client-uploads').upload(path, file);
+    const { error: upErr } = await sb.storage.from('simam-client-uploads').upload(path, file);
     if (upErr) { msgEl.innerHTML = `<div class="msg err">${upErr.message}</div>`; return; }
 
     const { error } = await sb.from('service_payments').update({
@@ -1022,7 +1023,7 @@ async function renderClientServicePage(serviceId) {
       msgEl.innerHTML = `<div class="msg ok">جاري رفع المرفقات...</div>`;
       for (const file of files) {
         const path = `${newReq.id}/${Date.now()}_${file.name}`;
-        const { error: upErr } = await sb.storage.from('client-uploads').upload(path, file);
+        const { error: upErr } = await sb.storage.from('simam-client-uploads').upload(path, file);
         if (!upErr) await sb.from('request_attachments').insert({ request_id: newReq.id, uploaded_by: CURRENT_USER.id, file_path: path, file_name: file.name });
       }
     }
@@ -1207,7 +1208,7 @@ async function renderClientDocuments() {
     if (!atts || atts.length === 0) continue;
     any = true;
     const links = await Promise.all(atts.map(async a => {
-      const { data } = await sb.storage.from('client-uploads').createSignedUrl(a.file_path, 3600);
+      const { data } = await sb.storage.from('simam-client-uploads').createSignedUrl(a.file_path, 3600);
       return `<a class="attach-link" href="${data?.signedUrl || '#'}" target="_blank">📎 ${a.file_name}</a>`;
     }));
     const card = document.createElement('div');
@@ -1418,7 +1419,7 @@ async function renderStaffTasks() {
       msgEl.innerHTML = `<div class="msg ok">جاري الرفع...</div>`;
       const file = files[0];
       const path = `${reqId}/${Date.now()}_${file.name}`;
-      const { error: upErr } = await sb.storage.from('drafts').upload(path, file);
+      const { error: upErr } = await sb.storage.from('simam-drafts').upload(path, file);
       if (upErr) { msgEl.innerHTML = `<div class="msg err">فشل رفع الملف: ${upErr.message}</div>`; return; }
       const { data: existing } = await sb.from('drafts').select('version').eq('request_id', reqId).order('version', { ascending: false }).limit(1);
       const nextVersion = existing && existing[0] ? existing[0].version + 1 : 1;
@@ -1475,7 +1476,7 @@ async function renderStaffTasks() {
       msgEl.innerHTML = `<div class="msg ok">جاري الرفع...</div>`;
       const file = files[0];
       const path = `${reqId}/${Date.now()}_${file.name}`;
-      const { error: upErr } = await sb.storage.from('final-documents').upload(path, file);
+      const { error: upErr } = await sb.storage.from('simam-final-documents').upload(path, file);
       if (upErr) { msgEl.innerHTML = `<div class="msg err">فشل رفع الملف: ${upErr.message}</div>`; return; }
       const ok = await runOrAlert(sb.from('requests').update({ final_file_path: path }).eq('id', reqId), 'تعذر حفظ الملف النهائي');
       if (ok) { msgEl.innerHTML = `<div class="msg ok">تم رفع الملف النهائي بنجاح.</div>`; renderStaffTasks(); }
@@ -1697,7 +1698,7 @@ async function renderAdminDrafts() {
     (async () => {
       const fileEl = document.getElementById(`draft-file-${d.id}`);
       if (!d.file_path) { fileEl.innerHTML = `<div class="msg ok">📝 حُدد كمنفَّذ بدون ملف مرفق</div>`; return; }
-      const { data, error } = await sb.storage.from('drafts').createSignedUrl(d.file_path, 3600);
+      const { data, error } = await sb.storage.from('simam-drafts').createSignedUrl(d.file_path, 3600);
       if (error) { fileEl.innerHTML = `<div class="msg err">تعذر تحميل رابط الملف: ${error.message}</div>`; return; }
       fileEl.innerHTML = data?.signedUrl
         ? `<a href="${data.signedUrl}" target="_blank" class="btn btn-g btn-sm" style="display:inline-block">📎 عرض / تحميل ملف المسودة ←</a>`
@@ -2217,7 +2218,7 @@ async function loadPayments(companyId) {
 
   el.querySelectorAll('[data-view-receipt]').forEach(a => a.addEventListener('click', async (e) => {
     e.preventDefault();
-    const { data } = await sb.storage.from('client-uploads').createSignedUrl(a.dataset.path, 3600);
+    const { data } = await sb.storage.from('simam-client-uploads').createSignedUrl(a.dataset.path, 3600);
     if (data?.signedUrl) window.open(data.signedUrl, '_blank');
   }));
 

@@ -68,6 +68,7 @@
         <label for="si-pass">كلمة المرور</label>
         <input id="si-pass" type="password" required autocomplete="current-password">
       </div>
+      <div id="si-cap" style="margin:.6rem 0"></div>
       <button type="submit" class="submit" id="si-btn">دخول ←</button>
     </form>
 
@@ -155,17 +156,26 @@
 
       <p style="font-size:.8rem;color:#888;margin:.5rem 0 1rem;">⚠️ بعد التسجيل، حسابك بانتظار اعتماد إدارة إتقان قبل ما يصير فعّالاً بالكامل.</p>
 
+      <div id="su-cap" style="margin:.6rem 0"></div>
       <button type="submit" class="submit" id="su-btn">إنشاء الحساب ←</button>
     </form>
 
     <p class="foot">تواجه مشكلة بالدخول؟ تواصل مع إدارة إتقان.</p>
   </div>
 
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script>
-  const SUPABASE_URL = "https://rvdhaylilyfclxbkpwud.supabase.co";
-  const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ2ZGhheWxpbHlmY2x4Ymtwd3VkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkyMTk0MDEsImV4cCI6MjEwNDc5NTQwMX0.adDwLJNuYyOVd-z-qJaThwl0D0_7Sb0wsPvt8MhEU94";
-  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const SUPABASE_URL = "https://fpjaupjwikaaxehcqprk.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_b_EiVWdAwTJDk-IGufOEBw_AzUMObDT";
+  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { db: { schema: 'simam' } });
+
+  const cap = { si: { id: null, t: '' }, su: { id: null, t: '' } };
+  (function mountCaps() {
+    if (!window.turnstile) return setTimeout(mountCaps, 300);
+    ['si', 'su'].forEach(k => { cap[k].id = turnstile.render('#' + k + '-cap', { sitekey: '0x4AAAAAAFRT2YVtaGHaOlpq', language: 'ar', callback: t => { cap[k].t = t; }, 'expired-callback': () => { cap[k].t = ''; } }); });
+  })();
+  const capReset = k => { cap[k].t = ''; try { turnstile.reset(cap[k].id); } catch (e) {} };
 
   const tabs = document.querySelectorAll('.tab');
   const signinForm = document.getElementById('signinForm');
@@ -190,11 +200,13 @@
   signinForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = document.getElementById('si-btn');
-    btn.disabled = true; btn.textContent = 'جاري الدخول...';
     hideMsg();
+    if (!cap.si.t) { showMsg('أكمل خانة التحقق أولاً', 'err'); return; }
+    btn.disabled = true; btn.textContent = 'جاري الدخول...';
     const email = document.getElementById('si-email').value.trim();
     const password = document.getElementById('si-pass').value;
-    const { error } = await sb.auth.signInWithPassword({ email, password });
+    const { error } = await sb.auth.signInWithPassword({ email, password, options: { captchaToken: cap.si.t } });
+    capReset('si');
     btn.disabled = false; btn.textContent = 'دخول ←';
     if (error) { showMsg('فشل تسجيل الدخول: تأكد من البريد وكلمة المرور.', 'err'); }
     else { window.location.href = '/app/'; }
@@ -213,8 +225,9 @@
   signupForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = document.getElementById('su-btn');
-    btn.disabled = true; btn.textContent = 'جاري الإنشاء...';
     hideMsg();
+    if (!cap.su.t) { showMsg('أكمل خانة التحقق أولاً', 'err'); return; }
+    btn.disabled = true; btn.textContent = 'جاري الإنشاء...';
 
     const accountType = document.getElementById('su-account-type').value;
     const full_name = document.getElementById('su-name').value.trim();
@@ -228,7 +241,8 @@
       showMsg('اختر تخصصك', 'err'); btn.disabled = false; btn.textContent = 'إنشاء الحساب ←'; return;
     }
 
-    const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name } } });
+    const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name, app: 'simam' }, captchaToken: cap.su.t } });
+    capReset('su');
     btn.disabled = false; btn.textContent = 'إنشاء الحساب ←';
 
     if (error) {
